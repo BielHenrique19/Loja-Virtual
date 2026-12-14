@@ -200,5 +200,52 @@ function checkoutWhatsApp() {
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${message}`, '_blank');
 }
 
+async function calcularFrete() {
+  let cep = document.getElementById('cepInput').value.replace(/\D/g, '');
+  if (cep.length !== 8) {
+    document.getElementById('freteInfo').textContent = 'Digite um CEP válido com 8 números';
+    return;
+  }
+
+  // 1. Descobre a cidade pelo CEP de graça - ViaCEP
+  try {
+    const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+    const dados = await res.json();
+    if (dados.erro) throw new Error('CEP não encontrado');
+
+    document.getElementById('addressInput').value = `${dados.logradouro}, ${dados.bairro}, ${dados.localidade} - ${dados.uf}`;
+
+    // 2. Calcula o frete pela UF - você pode mudar os valores!
+    let frete = 0;
+    let prazo = '';
+
+    // Você está em Abatiá - PR, então PR é mais barato
+    if (dados.uf === 'PR') { frete = 12.00; prazo = '2 a 4 dias úteis'; }
+    else if (['SP','SC','RS','MS','MG'].includes(dados.uf)) { frete = 18.00; prazo = '3 a 6 dias úteis'; }
+    else if (['RJ','ES','GO','DF','MT','BA'].includes(dados.uf)) { frete = 25.00; prazo = '5 a 9 dias úteis'; }
+    else { frete = 32.00; prazo = '7 a 12 dias úteis'; }
+
+    // Total do carrinho + frete
+    const subtotal = cart.reduce((s,i)=>s+i.price*i.qty,0);
+    const totalFinal = subtotal + frete;
+
+    document.getElementById('freteInfo').textContent = `Frete para ${dados.localidade} - ${dados.uf}: R$ ${frete.toFixed(2).replace('.',',')} - ${prazo}`;
+    document.getElementById('totalComFrete').textContent = `Total com frete: R$ ${totalFinal.toFixed(2).replace('.',',')}`;
+
+    // Salva pra usar no WhatsApp
+    window.freteAtual = frete;
+    window.totalComFrete = totalFinal;
+
+  } catch(e) {
+    document.getElementById('freteInfo').textContent = 'Não achei esse CEP, confere de novo?';
+  }
+}
+
+// E no seu checkout(), troca o total por isso:
+function getTotalFinal(){
+  const subtotal = cart.reduce((s,i)=>s+i.price*i.qty,0);
+  return (window.totalComFrete || subtotal);
+}
+
 renderProducts();
 updateCartUI();
